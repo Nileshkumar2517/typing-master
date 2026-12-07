@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Typing Master — Precision Speed & Analytics</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            surface: {
+              dark: '#181a1f',
+              darker: '#111317',
+              card: '#21252b',
+              light: '#f4f5f7',
+              lightCard: '#ffffff',
+            },
+            accent: {
+              amber: '#e2b714',
+              amberHover: '#f5c71a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom transitions and utility styling for typing precision */
+    :root {
+      --bg-primary: #181a1f;
+      --bg-secondary: #21252b;
+      --text-primary: #d1d0c5;
+      --text-muted: #646669;
+      --accent: #e2b714;
+      --error: #ca4754;
+      --error-bg: rgba(202, 71, 84, 0.22);
+      --correct: #e8e8e3;
+    }
+
+    html:not(.dark) {
+      --bg-primary: #f5f5f4;
+      --bg-secondary: #e7e5e4;
+      --text-primary: #1c1917;
+      --text-muted: #a8a29e;
+      --accent: #d97706;
+      --error: #dc2626;
+      --error-bg: rgba(220, 38, 38, 0.16);
+      --correct: #15803d;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Smooth animated caret */
+    #caret {
+      position: absolute;
+      width: 2.5px;
+      background-color: var(--accent);
+      border-radius: 2px;
+      transition: transform 0.085s cubic-bezier(0.2, 0, 0, 1), height 0.1s ease, opacity 0.2s ease;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    @keyframes blinkCaret {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.15; }
+    }
+
+    .caret-idle {
+      animation: blinkCaret 1.05s infinite ease-in-out;
+    }
+
+    /* Typing viewport: exact 3 lines height */
+    #words-viewport {
+      height: 126px; /* 3 lines * 42px line-height */
+      overflow: hidden;
+      position: relative;
+      user-select: none;
+    }
+
+    #words-container {
+      line-height: 42px;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .word {
+      display: inline-block;
+      margin-right: 0.65em;
+      border-bottom: 2px solid transparent;
+      transition: border-color 0.15s ease;
+    }
+
+    .word.word-error {
+      border-bottom-color: var(--error);
+    }
+
+    .letter {
+      color: var(--text-muted);
+      transition: color 0.06s ease, background-color 0.06s ease;
+      border-radius: 2px;
+      position: relative;
+    }
+
+    .letter.correct {
+      color: var(--correct);
+    }
+
+    .letter.incorrect {
+      color: var(--error);
+      background-color: var(--error-bg);
+    }
+
+    .letter.extra {
+      color: var(--error);
+      background-color: var(--error-bg);
+      opacity: 0.85;
+    }
+
+    /* Visual Keyboard Key States */
+    .kb-key {
+      transition: transform 0.06s ease, background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease;
+      user-select: none;
+    }
+
+    .kb-key.expected {
+      border-color: var(--accent) !important;
+      background-color: rgba(226, 183, 20, 0.18) !important;
+      color: var(--accent) !important;
+      box-shadow: 0 0 12px rgba(226, 183, 20, 0.25);
+    }
+
+    html:not(.dark) .kb-key.expected {
+      background-color: rgba(217, 119, 6, 0.15) !important;
+      box-shadow: 0 0 10px rgba(217, 119, 6, 0.2);
+    }
+
+    .kb-key.pressed-ok {
+      transform: translateY(2px);
+      background-color: rgba(226, 183, 20, 0.35) !important;
+    }
+
+    .kb-key.pressed-err {
+      transform: translateY(2px);
+      background-color: rgba(202, 71, 84, 0.45) !important;
+      border-color: #ca4754 !important;
+      color: #ff8a95 !important;
+    }
+
+    /* Hide scrollbar cleanly */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(120, 120, 120, 0.3);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between font-sans antialiased selection:bg-amber-400/30">
+
+  <!-- Top Navigation & Control Bar -->
+  <header class="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-3 flex flex-wrap items-center justify-between gap-4">
+    <!-- Brand -->
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shadow-sm">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="2" y="5" width="20" height="14" rx="3" />
+          <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M8 16h8" stroke-linecap="round" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
+            typing<span class="text-amber-500 dark:text-amber-400">master</span>
+          </h1>
+          <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-800 text-stone-600 dark:text-stone-400">pro</span>
+        </div>
+        <p class="text-xs text-stone-500 dark:text-stone-400 hidden sm:block">Precision speed & keystroke telemetry</p>
+      </div>
+    </div>
+
+    <!-- Personal Best Badge & Utility Toggles -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Personal Best Display -->
+      <div id="pb-badge" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-200/80 dark:bg-[#21252b] border border-stone-300/70 dark:border-stone-700/60 text-xs font-mono" title="Personal Best for active mode">
+        <svg class="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" fill="currentColor" viewBox="0 0 20 20">
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+        </svg>
+        <span class="text-stone-500 dark:text-stone-400">PB:</span>
+        <span id="pb-value" class="font-bold text-stone-900 dark:text-amber-400">--</span>
+        <span class="text-stone-500 dark:text-stone-400">wpm</span>
+      </div>
+
+      <!-- Sound Toggle -->
+      <button id="sound-toggle" type="button" aria-label="Toggle mechanical sound effects" class="p-2.5 rounded-xl bg-stone-200/80 dark:bg-[#21252b] hover:bg-stone-300/80 dark:hover:bg-stone-700/70 border border-stone-300/70 dark:border-stone-700/60 text-stone-700 dark:text-stone-300 transition-colors" title="Mechanical Key Sounds (On/Off)">
+        <!-- Sound On Icon -->
+        <svg id="icon-sound-on" class="w-4 h-4 text-amber-500 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+        </svg>
+        <!-- Sound Off Icon -->
+        <svg id="icon-sound-off" class="w-4 h-4 hidden text-stone-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+        </svg>
+      </button>
+
+      <!-- Visual Keyboard Toggle -->
+      <button id="kb-toggle" type="button" aria-label="Toggle on-screen keyboard" class="p-2.5 rounded-xl bg-stone-200/80 dark:bg-[#21252b] hover:bg-stone-300/80 dark:hover:bg-stone-700/70 border border-stone-300/70 dark:border-stone-700/60 text-stone-700 dark:text-stone-300 transition-colors" title="Show/Hide Visual Keyboard">
+        <svg class="w-4 h-4 text-amber-500 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <rect x="2" y="6" width="20" height="12" rx="2"/>
+          <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" stroke-linecap="round"/>
+        </svg>
+      </button>
+
+      <!-- Theme Toggle -->
+      <button id="theme-toggle" type="button" aria-label="Toggle Light/Dark theme" class="p-2.5 rounded-xl bg-stone-200/80 dark:bg-[#21252b] hover:bg-stone-300/80 dark:hover:bg-stone-700/70 border border-stone-300/70 dark:border-stone-700/60 text-stone-700 dark:text-stone-300 transition-colors" title="Switch Theme">
+        <!-- Sun Icon (shown in dark mode) -->
+        <svg id="icon-sun" class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="5"/>
+          <path stroke-linecap="round" d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+        </svg>
+        <!-- Moon Icon (shown in light mode) -->
+        <svg id="icon-moon" class="w-4 h-4 hidden text-stone-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="w-full max-w-5xl mx-auto px-4 sm:px-6 flex-1 flex flex-col justify-center py-4">
+
+    <!-- Mode Selector Bar -->
+    <div id="mode-bar" class="mx-auto mb-6 sm:mb-8 inline-flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 p-1.5 rounded-2xl bg-stone-200/85 dark:bg-[#21252b] border border-stone-300/70 dark:border-stone-700/50 shadow-sm text-xs sm:text-sm font-mono transition-opacity duration-200">
+      <!-- Difficulty Group -->
+      <div class="flex items-center gap-1">
+        <button data-diff="easy" class="diff-btn px-3 py-1.5 rounded-xl font-medium transition-all bg-amber-500 dark:bg-amber-400 text-stone-950 font-semibold shadow-sm">
+          easy
+        </button>
+        <button data-diff="medium" class="diff-btn px-3 py-1.5 rounded-xl font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition-all">
+          medium
+        </button>
+        <button data-diff="hard" class="diff-btn px-3 py-1.5 rounded-xl font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition-all">
+          hard
+        </button>
+        <button id="custom-mode-btn" data-diff="custom" class="diff-btn px-3 py-1.5 rounded-xl font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition-all flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+          </svg>
+          custom
+        </button>
+      </div>
+
+      <!-- Divider -->
+      <div class="h-5 w-[1px] bg-stone-300 dark:bg-stone-700 mx-1 hidden sm:block"></div>
+
+      <!-- Time Group -->
+      <div id="time-group" class="flex items-center gap-1">
+        <button data-time="15" class="time-btn px-2.5 py-1.5 rounded-xl font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition-all">
+          15s
+        </button>
+        <button data-time="30" class="time-btn px-2.5 py-1.5 rounded-xl font-medium transition-all bg-amber-500 dark:bg-amber-400 text-stone-950 font-semibold shadow-sm">
+          30s
+        </button>
+        <button data-time="60" class="time-btn px-2.5 py-1.5 rounded-xl font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition-all">
+          60s
+        </button>
+        <button data-time="120" class="time-btn px-2.5 py-1.5 rounded-xl font-medium text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200 transition-all">
+          120s
+        </button>
+      </div>
+    </div>
+
+    <!-- Custom Text Inline Drawer -->
+    <div id="custom-drawer" class="hidden mb-6 p-4 sm:p-5 rounded-2xl bg-stone-200/90 dark:bg-[#21252b] border border-stone-300 dark:border-stone-700/70 shadow-lg transition-all">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm font-semibold text-stone-800 dark:text-stone-200 flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+          Custom Practice Text
+        </h2>
+        <div class="flex items-center gap-3 text-xs font-mono">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-stone-700 dark:text-stone-300">
+            <input type="radio" name="custom-behavior" value="complete" checked class="accent-amber-500">
+            <span>Complete entire text</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-stone-700 dark:text-stone-300">
+            <input type="radio" name="custom-behavior" value="timed" class="accent-amber-500">
+            <span>Use selected timer</span>
+          </label>
+        </div>
+      </div>
+      <textarea id="custom-textarea" rows="3" placeholder="Paste or type your custom paragraph, article excerpt, or code snippet here..." class="w-full p-3 rounded-xl bg-white dark:bg-[#181a1f] border border-stone-300 dark:border-stone-700 text-sm font-mono text-stone-900 dark:text-stone-100 focus:outline-none focus:border-amber-400 resize-y"></textarea>
+      <div class="mt-3 flex items-center justify-between gap-2">
+        <span id="custom-error-msg" class="text-xs text-red-500 font-medium hidden">Please enter at least 3 words to start practicing.</span>
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="custom-cancel-btn" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-medium text-stone-600 dark:text-stone-400 hover:bg-stone-300/60 dark:hover:bg-stone-700/60 transition-colors">
+            Cancel
+          </button>
+          <button id="custom-apply-btn" type="button" class="px-4 py-1.5 rounded-xl text-xs font-semibold bg-amber-500 dark:bg-amber-400 text-stone-950 hover:bg-amber-400 dark:hover:bg-amber-300 transition-colors shadow-sm">
+            Start Custom Test
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACTIVE TYPING ARENA -->
+    <section id="typing-arena" class="w-full transition-all duration-200">
+      <!-- Live Telemetry Header -->
+      <div class="flex items-end justify-between mb-3 px-1 font-mono">
+        <div class="flex items-baseline gap-6">
+          <div>
+            <span class="block text-[11px] uppercase tracking-wider text-stone-500 dark:text-stone-500">time</span>
+            <span id="live-timer" class="text-2xl sm:text-3xl font-bold text-amber-500 dark:text-amber-400">30</span>
+          </div>
+          <div>
+            <span class="block text-[11px] uppercase tracking-wider text-stone-500 dark:text-stone-500">wpm</span>
+            <span id="live-wpm" class="text-2xl sm:text-3xl font-bold text-stone-800 dark:text-stone-200">0</span>
+          </div>
+          <div class="hidden sm:block">
+            <span class="block text-[11px] uppercase tracking-wider text-stone-500 dark:text-stone-500">accuracy</span>
+            <span id="live-acc" class="text-2xl sm:text-3xl font-bold text-stone-800 dark:text-stone-200">100%</span>
+          </div>
+        </div>
+
+        <div class="text-xs text-stone-500 dark:text-stone-400 flex items-center gap-2">
+          <span id="mode-indicator" class="px-2.5 py-1 rounded-lg bg-stone-200/70 dark:bg-[#21252b] border border-stone-300/60 dark:border-stone-700/50">
+            easy · 30s
+          </span>
+        </div>
+      </div>
+
+      <!-- Typing Box Wrapper -->
+      <div id="typing-box" class="relative w-full rounded-2xl p-4 sm:p-6 bg-stone-200/50 dark:bg-[#21252b]/70 border border-stone-300/70 dark:border-stone-700/50 shadow-inner cursor-text">
+        <!-- Hidden Mobile/Desktop Input Trap -->
+        <input
+          id="hidden-input"
+          type="text"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-label="Typing input field"
+          class="absolute opacity-0 pointer-events-none w-1 h-1 top-4 left-4"
+        />
+
+        <!-- Blur / Focus Overlay -->
+        <div id="focus-overlay" class="hidden absolute inset-0 z-30 rounded-2xl backdrop-blur-sm bg-stone-100/70 dark:bg-[#181a1f]/80 flex flex-col items-center justify-center gap-2 cursor-pointer transition-opacity">
+          <div class="flex items-center gap-2 text-sm sm:text-base font-medium text-stone-800 dark:text-stone-200">
+            <svg class="w-5 h-5 text-amber-500 dark:text-amber-400 animate-pulse" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5"/>
+            </svg>
+            <span>Click here or press any key to focus</span>
+          </div>
+        </div>
+
+        <!-- 3-Line Fixed Viewport -->
+        <div id="words-viewport" class="font-mono text-xl sm:text-2xl tracking-wide">
+          <div id="caret" class="caret-idle" style="height: 28px; transform: translate(0px, 7px);"></div>
+          <div id="words-container"></div>
+        </div>
+      </div>
+
+      <!-- Restart Action & Shortcut Hint -->
+      <div class="mt-5 flex flex-col items-center justify-center gap-2.5">
+        <button id="restart-btn" type="button" class="group flex items-center gap-2 px-4 py-2 rounded-xl text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100 hover:bg-stone-200/80 dark:hover:bg-[#21252b] transition-all font-mono text-xs sm:text-sm" title="Restart Test">
+          <svg class="w-4 h-4 transition-transform duration-300 group-hover:-rotate-180 text-amber-500 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span>Restart Test</span>
+        </button>
+        <div class="flex flex-wrap items-center justify-center gap-3 text-[11px] font-mono text-stone-500 dark:text-stone-500">
+          <span><kbd class="px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300">Tab</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300">Enter</kbd> or <kbd class="px-1.5 py-0.5 rounded bg-stone-200 dark:bg-stone-800 text-stone-700 dark:text-stone-300">Esc</kbd> to restart</span>
+        </div>
+      </div>
+
+      <!-- Interactive Visual QWERTY Keyboard -->
+      <div id="visual-keyboard-wrapper" class="mt-6 max-w-3xl mx-auto select-none transition-all duration-200">
+        <div id="visual-keyboard" class="p-2.5 sm:p-3.5 rounded-2xl bg-stone-200/70 dark:bg-[#21252b]/80 border border-stone-300/70 dark:border-stone-700/50 shadow-sm flex flex-col gap-1.5 font-mono text-xs sm:text-sm">
+          <!-- Rows injected cleanly by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- POST-TEST ANALYTICS RESULTS SCREEN -->
+    <section id="results-screen" class="hidden w-full animate-fadeIn">
+      <div class="rounded-3xl p-5 sm:p-8 bg-stone-200/70 dark:bg-[#21252b] border border-stone-300/80 dark:border-stone-700/60 shadow-xl">
+        <!-- Header & New PB Banner -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-5 mb-6 border-b border-stone-300/80 dark:border-stone-700/60">
+          <div>
+            <div class="flex items-center gap-2.5">
+              <h2 class="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100">Session Complete</h2>
+              <span id="new-pb-badge" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400 text-stone-950 shadow-sm">
+                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
+                New Personal Best!
+              </span>
+            </div>
+            <p id="res-mode-label" class="text-xs font-mono text-stone-500 dark:text-stone-400 mt-1">Mode: Easy · 30s</p>
+          </div>
+
+          <button id="res-restart-btn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 dark:bg-amber-400 hover:bg-amber-400 dark:hover:bg-amber-300 text-stone-950 font-semibold text-sm transition-colors shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            <span>Next Test</span>
+          </button>
+        </div>
+
+        <!-- Primary KPI Grid + WPM Progression Chart -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          <!-- Left Metrics Column -->
+          <div class="lg:col-span-4 grid grid-cols-2 gap-3.5 font-mono">
+            <!-- Net WPM -->
+            <div class="p-4 rounded-2xl bg-white/80 dark:bg-[#181a1f] border border-stone-300/70 dark:border-stone-700/50 flex flex-col justify-between">
+              <span class="text-xs uppercase tracking-wider text-stone-500">net wpm</span>
+              <span id="res-net-wpm" class="text-3xl sm:text-4xl font-bold text-amber-500 dark:text-amber-400 mt-1">0</span>
+            </div>
+
+            <!-- Accuracy -->
+            <div class="p-4 rounded-2xl bg-white/80 dark:bg-[#181a1f] border border-stone-300/70 dark:border-stone-700/50 flex flex-col justify-between">
+              <span class="text-xs uppercase tracking-wider text-stone-500">accuracy</span>
+              <span id="res-accuracy" class="text-3xl sm:text-4xl font-bold text-stone-900 dark:text-stone-100 mt-1">0%</span>
+            </div>
+
+            <!-- Raw WPM -->
+            <div class="p-4 rounded-2xl bg-white/80 dark:bg-[#181a1f] border border-stone-300/70 dark:border-stone-700/50 flex flex-col justify-between">
+              <span class="text-xs uppercase tracking-wider text-stone-500">raw wpm</span>
+              <span id="res-raw-wpm" class="text-2xl sm:text-3xl font-bold text-stone-700 dark:text-stone-300 mt-1">0</span>
+            </div>
+
+            <!-- Characters Breakdown -->
+            <div class="p-4 rounded-2xl bg-white/80 dark:bg-[#181a1f] border border-stone-300/70 dark:border-stone-700/50 flex flex-col justify-between">
+              <span class="text-xs uppercase tracking-wider text-stone-500">characters</span>
+              <div class="mt-1 flex items-baseline gap-1.5 text-lg sm:text-xl font-bold">
+                <span id="res-correct-chars" class="text-emerald-600 dark:text-emerald-400" title="Correct characters">0</span>
+                <span class="text-stone-400 text-sm">/</span>
+                <span id="res-incorrect-chars" class="text-rose-600 dark:text-rose-400" title="Incorrect characters">0</span>
+              </div>
+              <span class="text-[10px] text-stone-500">correct / errors</span>
+            </div>
+
+            <!-- Problem Keys Card (Spans 2 cols) -->
+            <div class="col-span-2 p-4 rounded-2xl bg-white/80 dark:bg-[#181a1f] border border-stone-300/70 dark:border-stone-700/50">
+              <div class="flex items-center justify-between mb-2.5">
+                <span class="text-xs uppercase tracking-wider text-stone-500">problem keys (top 3)</span>
+                <span class="text-[10px] text-stone-400">error rate</span>
+              </div>
+              <div id="res-problem-keys" class="flex flex-wrap gap-2">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: WPM Progression Line Chart -->
+          <div class="lg:col-span-8 p-4 sm:p-5 rounded-2xl bg-white/80 dark:bg-[#181a1f] border border-stone-300/70 dark:border-stone-700/50 flex flex-col justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 font-mono text-xs">
+              <span class="uppercase tracking-wider text-stone-500 font-semibold">WPM Progression Over Time</span>
+              <div class="flex items-center gap-4">
+                <span class="inline-flex items-center gap-1.5 text-stone-700 dark:text-stone-300">
+                  <span class="w-3 h-0.5 bg-amber-400 inline-block rounded"></span> Net WPM
+                </span>
+                <span class="inline-flex items-center gap-1.5 text-stone-500">
+                  <span class="w-3 h-0.5 bg-stone-400/70 border-b border-dashed border-stone-400 inline-block"></span> Raw WPM
+                </span>
+                <span class="inline-flex items-center gap-1.5 text-rose-500">
+                  <span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span> Errors
+                </span>
+              </div>
+            </div>
+
+            <div id="chart-container" class="w-full h-56 sm:h-64 relative">
+              <!-- Responsive SVG chart injected here -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Subtle Footer -->
+  <footer class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 text-center sm:flex sm:items-center sm:justify-between text-xs font-mono text-stone-500 dark:text-stone-500">
+    <div>Crafted for flow state &amp; accuracy</div>
+    <div class="mt-1 sm:mt-0">Web Audio Synth · Zero External Assets</div>
+  </footer>
+
+  <script>
+    /**
+     * TYPING MASTER — Core Application Logic
+     * Architecture:
+     * 1. Word & Snippet Banks (Easy, Medium, Hard)
+     * 2. Web Audio API Mechanical Keyboard Synthesizer
+     * 3. Interactive QWERTY Keyboard Renderer & Highlighter
+     * 4. Real-Time Typing Engine with 3-line smooth auto-scroll & smooth caret
+     * 5. Telemetry Tracker (second-by-second WPM, Raw WPM, per-key accuracy) & SVG Chart
+     */
+
+    // =========================================================================
+    // 1. WORD & CODE CORPUS
+    // =========================================================================
+    const CORPUS = {
+      easy: [
+        "the", "be", "to", "of", "and", "a", "in", "that", "have", "it",
+        "for", "not", "on", "with", "he", "as", "you", "do", "at", "this",
+        "but", "his", "by", "from", "they", "we", "say", "her", "she", "or",
+        "an", "will", "my", "one", "all", "would", "there", "their", "what",
+        "so", "up", "out", "if", "about", "who", "get", "which", "go", "me",
+        "when", "make", "can", "like", "time", "no", "just", "him", "know",
+        "take", "people", "into", "year", "your", "good", "some", "could",
+        "them", "see", "other", "than", "then", "now", "look", "only", "come",
+        "its", "over", "think", "also", "back", "after", "use", "two", "how",
+        "our", "work", "first", "well", "way", "even", "new", "want", "because",
+        "any", "these", "give", "day", "most", "us", "world", "great", "hand",
+        "high", "keep", "last", "long", "made", "many", "more", "must", "name",
+        "near", "need", "next", "open", "part", "place", "point", "right",
+        "same", "seem", "show", "small", "sound", "still", "such", "tell",
+        "turn", "under", "very", "water", "where", "while", "word", "write"
+      ],
+      medium: [
+        "System", "Project", "Version", "2026", "Network", "Server", "Client",
+        "Update", "Release", "100%", "Global", "Design", "Motion", "Energy",
+        "Future", "42", "Planet", "Orbit", "Signal", "Matrix", "Vector", "Cloud",
+        "Stream", "Buffer", "Memory", "365", "Module", "Engine", "Render",
+        "Frame", "Pixel", "8080", "Access", "Token", "Secure", "Verify", "1999",
+        "Digital", "Analog", "Sensor", "Rocket", "Launch", "Station", "750",
+        "Carbon", "Oxygen", "Quantum", "Photon", "Logic", "Binary", "1024",
+        "Python", "React", "Docker", "Linux", "Kernel", "Thread", "Socket",
+        "Route", "Query", "Index", "Table", "Schema", "Record", "512", "24",
+        "Monday", "Friday", "August", "October", "London", "Tokyo", "Berlin",
+        "Pacific", "Summit", "Canyon", "Harbor", "Bridge", "Tower", "99", "12"
+      ],
+      hard: [
+        "const", "async", "await", "return", "function()", "=>", "===", "!==",
+        "arr.map(x", "=>", "x*2);", "{id:", "404}", "[0..9]", "std::cout",
+        "printf(\"%d\\n\",", "val);", "if(err!=null)", "throw", "new", "Error();",
+        "SELECT", "*FROM", "users", "WHERE", "id=1;", "git", "commit", "-m",
+        "\"fix:bug\"", "npm", "run", "build", "--prod", "docker-compose",
+        "up", "-d", "127.0.0.1:3000", "https://api.dev/v2", "regex:/^[a-z0-9_]+$/",
+        "O(n*log(n))", "dict.get('key',", "None)", "try{parse()}catch(e){}",
+        "let", "[a,b]=[1,2];", "export", "default", "class", "Node<T>",
+        "&&", "||", "??", "?.", "++i;", "--count;", "0xFF00AA", "#181a1f",
+        "sudo", "chmod", "+x", "./deploy.sh", "awk", "'{print", "$1}'",
+        "curl", "-sSL", "|", "jq", "'.data[]'"
+      ]
+    };
+
+    // =========================================================================
+    // 2. WEB AUDIO API MECHANICAL SOUND SYNTHESIZER
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.enabled = localStorage.getItem('tm_sound') !== 'false';
+        this.ctx = null;
+      }
+
+      initContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggle() {
+        this.enabled = !this.enabled;
+        localStorage.setItem('tm_sound', this.enabled);
+        return this.enabled;
+      }
+
+      // Synthesize crisp tactile switch click (no external audio files)
+      playKey(type = 'normal') {
+        if (!this.enabled) return;
+        this.initContext();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+
+        if (type === 'error') {
+          // Subtle low muted thud for error
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(145, now);
+          osc.frequency.exponentialRampToValueAtTime(65, now + 0.065);
+
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.075);
+          return;
+        }
+
+        // Mechanical switch transient noise + housing resonance
+        const isSpace = type === 'space';
+        const baseFreq = isSpace ? 170 : 320 + (Math.random() * 45 - 22);
+        const duration = isSpace ? 0.048 : 0.032;
+
+        // 1. Short filtered noise burst (switch tactile snap)
+        const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = noiseBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(isSpace ? 950 : 2100, now);
+        filter.Q.setValueAtTime(1.8, now);
+
+        const noiseGain = this.ctx.createGain();
+        noiseGain.gain.setValueAtTime(isSpace ? 0.22 : 0.16, now);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        noise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(this.ctx.destination);
+        noise.start(now);
+
+        // 2. Subtle keycap bottom-out body thock
+        const osc = this.ctx.createOscillator();
+        const oscGain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(baseFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.45, now + duration);
+
+        oscGain.gain.setValueAtTime(isSpace ? 0.14 : 0.08, now);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(oscGain);
+        oscGain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.005);
+      }
+    }
+
+    // =========================================================================
+    // 3. VISUAL QWERTY KEYBOARD CONTROLLER
+    // =========================================================================
+    const KEYBOARD_LAYOUT = [
+      [
+        { main: '1', shift: '!' }, { main: '2', shift: '@' }, { main: '3', shift: '#' },
+        { main: '4', shift: '$' }, { main: '5', shift: '%' }, { main: '6', shift: '^' },
+        { main: '7', shift: '&' }, { main: '8', shift: '*' }, { main: '9', shift: '(' },
+        { main: '0', shift: ')' }, { main: '-', shift: '_' }, { main: '=', shift: '+' },
+        { main: 'Backspace', label: '⌫', wide: 'w-14 sm:w-16', code: 'Backspace' }
+      ],
+      [
+        { main: 'q', shift: 'Q' }, { main: 'w', shift: 'W' }, { main: 'e', shift: 'E' },
+        { main: 'r', shift: 'R' }, { main: 't', shift: 'T' }, { main: 'y', shift: 'Y' },
+        { main: 'u', shift: 'U' }, { main: 'i', shift: 'I' }, { main: 'o', shift: 'O' },
+        { main: 'p', shift: 'P' }, { main: '[', shift: '{' }, { main: ']', shift: '}' },
+        { main: '\\', shift: '|' }
+      ],
+      [
+        { main: 'a', shift: 'A' }, { main: 's', shift: 'S' }, { main: 'd', shift: 'D' },
+        { main: 'f', shift: 'F' }, { main: 'g', shift: 'G' }, { main: 'h', shift: 'H' },
+        { main: 'j', shift: 'J' }, { main: 'k', shift: 'K' }, { main: 'l', shift: 'L' },
+        { main: ';', shift: ':' }, { main: "'", shift: '"' }
+      ],
+      [
+        { main: 'Shift', label: 'Shift', wide: 'w-14 sm:w-20', code: 'Shift' },
+        { main: 'z', shift: 'Z' }, { main: 'x', shift: 'X' }, { main: 'c', shift: 'C' },
+        { main: 'v', shift: 'V' }, { main: 'b', shift: 'B' }, { main: 'n', shift: 'N' },
+        { main: 'm', shift: 'M' }, { main: ',', shift: '<' }, { main: '.', shift: '>' },
+        { main: '/', shift: '?' }
+      ],
+      [
+        { main: ' ', label: 'SPACE', wide: 'w-48 sm:w-72', code: 'Space' }
+      ]
+    ];
+
+    class VisualKeyboard {
+      constructor(containerEl) {
+        this.container = containerEl;
+        this.keyElements = new Map(); // char -> element
+        this.shiftEl = null;
+        this.spaceEl = null;
+        this.backspaceEl = null;
+        this.render();
+      }
+
+      render() {
+        this.container.innerHTML = '';
+        KEYBOARD_LAYOUT.forEach((row) => {
+          const rowDiv = document.createElement('div');
+          rowDiv.className = 'flex items-center justify-center gap-1 sm:gap-1.5';
+
+          row.forEach((keyDef) => {
+            const btn = document.createElement('div');
+            const widthClass = keyDef.wide || 'w-7 sm:w-10';
+            btn.className = `kb-key ${widthClass} h-8 sm:h-10 rounded-lg bg-white/90 dark:bg-[#181a1f] border border-stone-300 dark:border-stone-700/80 flex flex-col items-center justify-center text-stone-700 dark:text-stone-300 shadow-xs relative`;
+
+            if (keyDef.code === 'Space') {
+              btn.textContent = 'SPACE';
+              btn.classList.add('text-[10px]', 'tracking-widest', 'text-stone-400');
+              this.spaceEl = btn;
+              this.keyElements.set(' ', btn);
+            } else if (keyDef.code === 'Shift') {
+              btn.textContent = '⇧';
+              this.shiftEl = btn;
+            } else if (keyDef.code === 'Backspace') {
+              btn.textContent = '⌫';
+              this.backspaceEl = btn;
+            } else {
+              if (keyDef.shift && keyDef.shift !== keyDef.main.toUpperCase()) {
+                btn.innerHTML = `
+                  <span class="text-[9px] leading-none text-stone-400">${keyDef.shift}</span>
+                  <span class="text-xs sm:text-sm leading-tight font-medium">${keyDef.main}</span>
+                `;
+              } else {
+                btn.textContent = keyDef.main.toUpperCase();
+              }
+              this.keyElements.set(keyDef.main, btn);
+              if (keyDef.shift) {
+                this.keyElements.set(keyDef.shift, btn);
+              }
+            }
+
+            rowDiv.appendChild(btn);
+          });
+
+          this.container.appendChild(rowDiv);
+        });
+      }
+
+      highlightExpected(char) {
+        // Clear previous expected highlights
+        this.container.querySelectorAll('.expected').forEach(el => el.classList.remove('expected'));
+        if (!char) return;
+
+        if (char === ' ') {
+          if (this.spaceEl) this.spaceEl.classList.add('expected');
+          return;
+        }
+
+        const keyEl = this.keyElements.get(char);
+        if (keyEl) {
+          keyEl.classList.add('expected');
+        }
+
+        // Check if Shift is required for this character
+        const needsShift = this.requiresShift(char);
+        if (needsShift && this.shiftEl) {
+          this.shiftEl.classList.add('expected');
+        }
+      }
+
+      requiresShift(char) {
+        if (!char || char === ' ') return false;
+        if (char >= 'A' && char <= 'Z') return true;
+        const shiftedSymbols = '!@#$%^&*()_+{}|:"<>?~';
+        return shiftedSymbols.includes(char);
+      }
+
+      flashKey(char, isCorrect) {
+        let el = null;
+        if (char === 'Backspace') {
+          el = this.backspaceEl;
+        } else if (char === ' ') {
+          el = this.spaceEl;
+        } else {
+          el = this.keyElements.get(char);
+        }
+
+        if (!el) return;
+        const cls = isCorrect ? 'pressed-ok' : 'pressed-err';
+        el.classList.remove('pressed-ok', 'pressed-err');
+        // Force reflow for rapid repeated presses
+        void el.offsetWidth;
+        el.classList.add(cls);
+        setTimeout(() => {
+          el.classList.remove(cls);
+        }, 160);
+      }
+    }
+
+    // =========================================================================
+    // 4. MAIN TYPING MASTER APPLICATION
+    // =========================================================================
+    class TypingMasterApp {
+      constructor() {
+        // Configuration state
+        this.difficulty = 'easy'; // 'easy' | 'medium' | 'hard' | 'custom'
+        this.duration = 30;       // 15 | 30 | 60 | 120
+        this.customText = '';
+        this.customBehavior = 'complete'; // 'complete' | 'timed'
+        this.showKeyboard = true;
+
+        // Runtime test state
+        this.words = [];
+        this.currentWordIndex = 0;
+        this.currentInput = '';
+        this.wordHistory = []; // Array of typed strings per completed word
+        this.status = 'idle';  // 'idle' | 'running' | 'finished'
+        this.timeLeft = this.duration;
+        this.elapsedSeconds = 0;
+        this.timerInterval = null;
+        this.lineOffset = 0;
+
+        // Telemetry & Analytics
+        this.totalKeystrokes = 0;
+        this.correctChars = 0;
+        this.incorrectChars = 0;
+        this.keyStats = {}; // { [expectedChar]: { attempts: number, errors: number } }
+        this.wpmHistory = []; // [{ second, netWpm, rawWpm, errorsInSec }]
+        this.errorsThisSecond = 0;
+
+        // Shortcut tracking (Tab + Enter)
+        this.tabPressedAt = 0;
+
+        // Sub-modules
+        this.sound = new SoundEngine();
+        this.keyboard = new VisualKeyboard(document.getElementById('visual-keyboard'));
+
+        // Cache DOM nodes
+        this.dom = {
+          hiddenInput: document.getElementById('hidden-input'),
+          typingBox: document.getElementById('typing-box'),
+          focusOverlay: document.getElementById('focus-overlay'),
+          wordsViewport: document.getElementById('words-viewport'),
+          wordsContainer: document.getElementById('words-container'),
+          caret: document.getElementById('caret'),
+          liveTimer: document.getElementById('live-timer'),
+          liveWpm: document.getElementById('live-wpm'),
+          liveAcc: document.getElementById('live-acc'),
+          modeIndicator: document.getElementById('mode-indicator'),
+          pbValue: document.getElementById('pb-value'),
+          typingArena: document.getElementById('typing-arena'),
+          resultsScreen: document.getElementById('results-screen'),
+          modeBar: document.getElementById('mode-bar'),
+          timeGroup: document.getElementById('time-group'),
+          customDrawer: document.getElementById('custom-drawer'),
+          customTextarea: document.getElementById('custom-textarea'),
+          customErrorMsg: document.getElementById('custom-error-msg'),
+          kbWrapper: document.getElementById('visual-keyboard-wrapper'),
+        };
+
+        this.initTheme();
+        this.initSoundUI();
+        this.bindEvents();
+        this.resetTest();
+      }
+
+      // -----------------------------------------------------------------------
+      // Theme & UI Preferences
+      // -----------------------------------------------------------------------
+      initTheme() {
+        const savedTheme = localStorage.getItem('tm_theme') || 'dark';
+        if (savedTheme === 'dark') {
+          document.documentElement.classList.add('dark');
+          document.getElementById('icon-sun').classList.remove('hidden');
+          document.getElementById('icon-moon').classList.add('hidden');
+        } else {
+          document.documentElement.classList.remove('dark');
+          document.getElementById('icon-sun').classList.add('hidden');
+          document.getElementById('icon-moon').classList.remove('hidden');
+        }
+      }
+
+      toggleTheme() {
+        const isDark = document.documentElement.classList.toggle('dark');
+        localStorage.setItem('tm_theme', isDark ? 'dark' : 'light');
+        document.getElementById('icon-sun').classList.toggle('hidden', !isDark);
+        document.getElementById('icon-moon').classList.toggle('hidden', isDark);
+        this.updateCaretPosition();
+      }
+
+      initSoundUI() {
+        document.getElementById('icon-sound-on').classList.toggle('hidden', !this.sound.enabled);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', this.sound.enabled);
+      }
+
+      // -----------------------------------------------------------------------
+      // Personal Best Persistence (localStorage)
+      // -----------------------------------------------------------------------
+      getModeKey() {
+        if (this.difficulty === 'custom') {
+          return `tm_pb_custom_${this.customBehavior}`;
+        }
+        return `tm_pb_${this.difficulty}_${this.duration}`;
+      }
+
+      getPersonalBest() {
+        const val = localStorage.getItem(this.getModeKey());
+        return val ? parseInt(val, 10) : null;
+      }
+
+      savePersonalBest(wpm) {
+        const current = this.getPersonalBest();
+        if (wpm > 0 && (current === null || wpm > current)) {
+          localStorage.setItem(this.getModeKey(), String(wpm));
+          this.updatePBDisplay();
+          return true;
+        }
+        return false;
+      }
+
+      updatePBDisplay() {
+        const pb = this.getPersonalBest();
+        this.dom.pbValue.textContent = pb !== null ? pb : '--';
+      }
+
+      // -----------------------------------------------------------------------
+      // Word Generation & Rendering
+      // -----------------------------------------------------------------------
+      generateWords(count = 75) {
+        if (this.difficulty === 'custom' && this.customText.trim().length > 0) {
+          const parsed = this.customText.trim().split(/\s+/);
+          if (this.customBehavior === 'complete') {
+            return parsed;
+          } else {
+            // Repeat custom text if timed mode needs more words
+            let pool = [];
+            while (pool.length < count) {
+              pool = pool.concat(parsed);
+            }
+            return pool;
+          }
+        }
+
+        const bank = CORPUS[this.difficulty] || CORPUS.easy;
+        const generated = [];
+        let lastWord = '';
+        for (let i = 0; i < count; i++) {
+          let candidate = bank[Math.floor(Math.random() * bank.length)];
+          if (candidate === lastWord && bank.length > 1) {
+            candidate = bank[(bank.indexOf(candidate) + 1) % bank.length];
+          }
+          lastWord = candidate;
+          generated.push(candidate);
+        }
+        return generated;
+      }
+
+      appendMoreWords(count = 40) {
+        if (this.difficulty === 'custom' && this.customBehavior === 'complete') return;
+        const more = this.generateWords(count);
+        const startIdx = this.words.length;
+        this.words.push(...more);
+        more.forEach((wordStr, offset) => {
+          const wordEl = this.createWordElement(wordStr, startIdx + offset);
+          this.dom.wordsContainer.appendChild(wordEl);
+        });
+      }
+
+      createWordElement(wordStr, index) {
+        const wordSpan = document.createElement('span');
+        wordSpan.className = 'word';
+        wordSpan.dataset.index = index;
+
+        for (let c = 0; c < wordStr.length; c++) {
+          const charSpan = document.createElement('span');
+          charSpan.className = 'letter';
+          charSpan.textContent = wordStr[c];
+          wordSpan.appendChild(charSpan);
+        }
+        return wordSpan;
+      }
+
+      renderAllWords() {
+        this.dom.wordsContainer.innerHTML = '';
+        this.dom.wordsContainer.style.transform = 'translateY(0px)';
+        this.lineOffset = 0;
+
+        this.words.forEach((wordStr, idx) => {
+          this.dom.wordsContainer.appendChild(this.createWordElement(wordStr, idx));
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // Test Lifecycle (Reset, Start, Tick, Finish)
+      // -----------------------------------------------------------------------
+      resetTest() {
+        clearInterval(this.timerInterval);
+        this.timerInterval = null;
+
+        this.status = 'idle';
+        this.currentWordIndex = 0;
+        this.currentInput = '';
+        this.wordHistory = [];
+        this.elapsedSeconds = 0;
+        this.timeLeft = this.duration;
+
+        this.totalKeystrokes = 0;
+        this.correctChars = 0;
+        this.incorrectChars = 0;
+        this.keyStats = {};
+        this.wpmHistory = [];
+        this.errorsThisSecond = 0;
+
+        this.words = this.generateWords(80);
+        this.renderAllWords();
+
+        // Update UI visibility
+        this.dom.resultsScreen.classList.add('hidden');
+        this.dom.typingArena.classList.remove('hidden');
+        this.dom.modeBar.classList.remove('opacity-40', 'pointer-events-none');
+        this.dom.caret.classList.add('caret-idle');
+
+        // Update Telemetry Header
+        if (this.difficulty === 'custom' && this.customBehavior === 'complete') {
+          this.dom.liveTimer.textContent = `0/${this.words.length}`;
+          this.dom.modeIndicator.textContent = `custom · ${this.words.length} words`;
+        } else {
+          this.dom.liveTimer.textContent = this.duration;
+          this.dom.modeIndicator.textContent = `${this.difficulty} · ${this.duration}s`;
+        }
+        this.dom.liveWpm.textContent = '0';
+        this.dom.liveAcc.textContent = '100%';
+        this.updatePBDisplay();
+
+        // Reset input & focus
+        this.dom.hiddenInput.value = '';
+        this.focusInput();
+
+        // Position caret & highlight first key after layout settles
+        requestAnimationFrame(() => {
+          this.updateCaretPosition();
+          this.updateNextExpectedKey();
+        });
+      }
+
+      startTest() {
+        if (this.status !== 'idle') return;
+        this.status = 'running';
+        this.dom.caret.classList.remove('caret-idle');
+        this.dom.modeBar.classList.add('opacity-40', 'pointer-events-none');
+
+        this.timerInterval = setInterval(() => {
+          this.elapsedSeconds++;
+
+          // Record second-by-second WPM snapshot
+          const snapshot = this.calculateMetrics(this.elapsedSeconds);
+          this.wpmHistory.push({
+            second: this.elapsedSeconds,
+            netWpm: snapshot.netWpm,
+            rawWpm: snapshot.rawWpm,
+            errors: this.errorsThisSecond
+          });
+          this.errorsThisSecond = 0;
+
+          // Update live display
+          this.dom.liveWpm.textContent = snapshot.netWpm;
+          this.dom.liveAcc.textContent = `${snapshot.accuracy}%`;
+
+          if (!(this.difficulty === 'custom' && this.customBehavior === 'complete')) {
+            this.timeLeft = Math.max(0, this.duration - this.elapsedSeconds);
+            this.dom.liveTimer.textContent = this.timeLeft;
+            if (this.timeLeft <= 0) {
+              this.finishTest();
+            }
+          }
+        }, 1000);
+      }
+
+      finishTest() {
+        if (this.status === 'finished') return;
+        this.status = 'finished';
+        clearInterval(this.timerInterval);
+        this.timerInterval = null;
+
+        // Ensure at least one telemetry point exists even for ultra-short custom texts
+        const effectiveSeconds = Math.max(1, this.elapsedSeconds);
+        const finalMetrics = this.calculateMetrics(effectiveSeconds);
+        if (this.wpmHistory.length === 0) {
+          this.wpmHistory.push({
+            second: effectiveSeconds,
+            netWpm: finalMetrics.netWpm,
+            rawWpm: finalMetrics.rawWpm,
+            errors: this.errorsThisSecond
+          });
+        }
+
+        // Check & save Personal Best
+        const isNewPB = this.savePersonalBest(finalMetrics.netWpm);
+
+        // Populate Results Screen
+        document.getElementById('res-net-wpm').textContent = finalMetrics.netWpm;
+        document.getElementById('res-raw-wpm').textContent = finalMetrics.rawWpm;
+        document.getElementById('res-accuracy').textContent = `${finalMetrics.accuracy}%`;
+        document.getElementById('res-correct-chars').textContent = finalMetrics.correctChars;
+        document.getElementById('res-incorrect-chars').textContent = finalMetrics.incorrectChars;
+
+        const modeDesc = (this.difficulty === 'custom' && this.customBehavior === 'complete')
+          ? `Mode: Custom Text (${this.words.length} words in ${effectiveSeconds}s)`
+          : `Mode: ${this.difficulty.charAt(0).toUpperCase() + this.difficulty.slice(1)} · ${this.duration}s`;
+        document.getElementById('res-mode-label').textContent = modeDesc;
+
+        const pbBadge = document.getElementById('new-pb-badge');
+        pbBadge.classList.toggle('hidden', !isNewPB);
+
+        this.renderProblemKeys();
+        this.renderWpmChart();
+
+        // Transition views
+        this.dom.modeBar.classList.remove('opacity-40', 'pointer-events-none');
+        this.dom.typingArena.classList.add('hidden');
+        this.dom.resultsScreen.classList.remove('hidden');
+        this.dom.hiddenInput.blur();
+      }
+
+      // -----------------------------------------------------------------------
+      // Metrics & Analytics Calculations
+      // -----------------------------------------------------------------------
+      calculateMetrics(seconds) {
+        const minutes = Math.max(seconds, 1) / 60;
+        // Count currently typed correct/incorrect chars including active word
+        let totalCorrect = this.correctChars;
+        let totalIncorrect = this.incorrectChars;
+
+        const activeTarget = this.words[this.currentWordIndex] || '';
+        for (let i = 0; i < this.currentInput.length; i++) {
+          if (i < activeTarget.length && this.currentInput[i] === activeTarget[i]) {
+            totalCorrect++;
+          } else {
+            totalIncorrect++;
+          }
+        }
+
+        const totalTyped = totalCorrect + totalIncorrect;
+        const rawWpm = Math.round((totalTyped / 5) / minutes);
+        const netWpm = Math.max(0, Math.round((totalCorrect / 5) / minutes));
+        const accuracy = this.totalKeystrokes > 0
+          ? Math.max(0, Math.min(100, Math.round(((this.totalKeystrokes - this.totalErrorsCount()) / this.totalKeystrokes) * 100)))
+          : 100;
+
+        return {
+          netWpm,
+          rawWpm,
+          accuracy,
+          correctChars: totalCorrect,
+          incorrectChars: totalIncorrect
+        };
+      }
+
+      totalErrorsCount() {
+        let errs = 0;
+        Object.values(this.keyStats).forEach(stat => {
+          errs += stat.errors;
+        });
+        return errs;
+      }
+
+      recordKeyAttempt(expectedChar, isError) {
+        if (!expectedChar) return;
+        const label = expectedChar === ' ' ? 'Space' : expectedChar;
+        if (!this.keyStats[label]) {
+          this.keyStats[label] = { attempts: 0, errors: 0 };
+        }
+        this.keyStats[label].attempts++;
+        if (isError) {
+          this.keyStats[label].errors++;
+          this.errorsThisSecond++;
+        }
+      }
+
+      renderProblemKeys() {
+        const container = document.getElementById('res-problem-keys');
+        container.innerHTML = '';
+
+        const entries = Object.entries(this.keyStats)
+          .filter(([, stat]) => stat.errors > 0)
+          .map(([key, stat]) => ({
+            key,
+            errors: stat.errors,
+            attempts: stat.attempts,
+            rate: Math.round((stat.errors / stat.attempts) * 100)
+          }))
+          .sort((a, b) => b.rate - a.rate || b.errors - a.errors)
+          .slice(0, 3);
+
+        if (entries.length === 0) {
+          container.innerHTML = `
+            <span class="text-xs text-emerald-600 dark:text-emerald-400 font-medium py-1">
+              Flawless keystrokes! Zero problem keys detected.
+            </span>
+          `;
+          return;
+        }
+
+        entries.forEach(item => {
+          const badge = document.createElement('div');
+          badge.className = 'flex items-center gap-2 px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs';
+          badge.innerHTML = `
+            <kbd class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-600 dark:text-rose-400 font-bold">${this.escapeHtml(item.key)}</kbd>
+            <span class="text-stone-700 dark:text-stone-300 font-semibold">${item.rate}%</span>
+            <span class="text-stone-400 text-[10px]">(${item.errors}/${item.attempts})</span>
+          `;
+          container.appendChild(badge);
+        });
+      }
+
+      renderWpmChart() {
+        const container = document.getElementById('chart-container');
+        const data = this.wpmHistory;
+        if (!data || data.length === 0) return;
+
+        // If only 1 data point, duplicate so line renders cleanly
+        const points = data.length === 1
+          ? [{ second: 0, netWpm: 0, rawWpm: 0, errors: 0 }, data[0]]
+          : data;
+
+        const width = 640;
+        const height = 220;
+        const padLeft = 38;
+        const padRight = 16;
+        const padTop = 18;
+        const padBottom = 26;
+        const plotW = width - padLeft - padRight;
+        const plotH = height - padTop - padBottom;
+
+        const maxWpm = Math.max(40, ...points.map(p => Math.max(p.netWpm, p.rawWpm)));
+        const yMax = Math.ceil(maxWpm / 20) * 20;
+
+        const getX = (idx) => padLeft + (idx / (points.length - 1)) * plotW;
+        const getY = (val) => padTop + plotH - (val / yMax) * plotH;
+
+        const netCoords = points.map((p, i) => `${getX(i).toFixed(1)},${getY(p.netWpm).toFixed(1)}`);
+        const rawCoords = points.map((p, i) => `${getX(i).toFixed(1)},${getY(p.rawWpm).toFixed(1)}`);
+
+        // Area fill path under Net WPM
+        const areaPath = `M ${getX(0).toFixed(1)},${(padTop + plotH).toFixed(1)} ` +
+          points.map((p, i) => `L ${getX(i).toFixed(1)},${getY(p.netWpm).toFixed(1)}`).join(' ') +
+          ` L ${getX(points.length - 1).toFixed(1)},${(padTop + plotH).toFixed(1)} Z`;
+
+        // Horizontal grid lines (4 steps)
+        let gridSvg = '';
+        for (let step = 0; step <= 4; step++) {
+          const val = Math.round((yMax / 4) * step);
+          const y = getY(val).toFixed(1);
+          gridSvg += `
+            <line x1="${padLeft}" y1="${y}" x2="${width - padRight}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3,3" />
+            <text x="${padLeft - 8}" y="${Number(y) + 3}" text-anchor="end" fill="currentColor" opacity="0.45" font-size="10" font-family="JetBrains Mono, monospace">${val}</text>
+          `;
+        }
+
+        // X-axis second labels
+        let xLabelsSvg = '';
+        const labelStep = Math.max(1, Math.ceil(points.length / 8));
+        points.forEach((p, i) => {
+          if (i % labelStep === 0 || i === points.length - 1) {
+            const x = getX(i).toFixed(1);
+            xLabelsSvg += `
+              <text x="${x}" y="${height - 6}" text-anchor="middle" fill="currentColor" opacity="0.45" font-size="10" font-family="JetBrains Mono, monospace">${p.second}s</text>
+            `;
+          }
+        });
+
+        // Error markers
+        let errorDotsSvg = '';
+        points.forEach((p, i) => {
+          if (p.errors > 0) {
+            const cx = getX(i).toFixed(1);
+            const cy = getY(p.netWpm).toFixed(1);
+            errorDotsSvg += `
+              <circle cx="${cx}" cy="${cy}" r="3.8" fill="#f43f5e" stroke="#181a1f" stroke-width="1.2">
+                <title>${p.second}s: ${p.netWpm} WPM (${p.errors} error${p.errors > 1 ? 's' : ''})</title>
+              </circle>
+            `;
+          }
+        });
+
+        container.innerHTML = `
+          <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible text-stone-600 dark:text-stone-300">
+            <defs>
+              <linearGradient id="wpmAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#e2b714" stop-opacity="0.28" />
+                <stop offset="100%" stop-color="#e2b714" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+            ${gridSvg}
+            ${xLabelsSvg}
+            <path d="${areaPath}" fill="url(#wpmAreaGrad)" />
+            <polyline fill="none" stroke="#9ca3af" stroke-opacity="0.55" stroke-width="1.8" stroke-dasharray="4,4" points="${rawCoords.join(' ')}" />
+            <polyline fill="none" stroke="#e2b714" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${netCoords.join(' ')}" />
+            ${errorDotsSvg}
+          </svg>
+        `;
+      }
+
+      // -----------------------------------------------------------------------
+      // Real-Time Typing Input & Caret Engine
+      // -----------------------------------------------------------------------
+      handleKeyDown(e) {
+        // Global shortcut: Esc restarts test immediately
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.resetTest();
+          return;
+        }
+
+        // Global shortcut: Tab + Enter restarts test
+        if (e.key === 'Tab') {
+          e.preventDefault();
+          this.tabPressedAt = Date.now();
+          return;
+        }
+        if (e.key === 'Enter' && Date.now() - this.tabPressedAt < 900) {
+          e.preventDefault();
+          this.tabPressedAt = 0;
+          this.resetTest();
+          return;
+        }
+
+        // Ignore typing keys if results screen is open or custom drawer is open
+        if (this.status === 'finished' || !this.dom.customDrawer.classList.contains('hidden')) {
+          return;
+        }
+
+        // Auto-focus hidden input if user starts typing while unfocused
+        if (document.activeElement !== this.dom.hiddenInput) {
+          this.focusInput();
+        }
+
+        // Support Ctrl+Backspace / Alt+Backspace to clear current word
+        if (e.key === 'Backspace' && (e.ctrlKey || e.metaKey || e.altKey)) {
+          e.preventDefault();
+          this.currentInput = '';
+          this.dom.hiddenInput.value = '';
+          this.sound.playKey('space');
+          this.keyboard.flashKey('Backspace', true);
+          this.renderActiveWordState();
+          this.updateCaretPosition();
+          this.updateNextExpectedKey();
+          return;
+        }
+
+        if (e.key === 'Backspace') {
+          e.preventDefault();
+          if (this.currentInput.length > 0) {
+            this.currentInput = this.currentInput.slice(0, -1);
+            this.dom.hiddenInput.value = this.currentInput;
+            this.sound.playKey('normal');
+            this.keyboard.flashKey('Backspace', true);
+            this.renderActiveWordState();
+            this.updateCaretPosition();
+            this.updateNextExpectedKey();
+          }
+          return;
+        }
+
+        // Spacebar advances to next word
+        if (e.key === ' ') {
+          e.preventDefault();
+          if (this.currentInput.length === 0) return; // Prevent accidental double space at word start
+
+          if (this.status === 'idle') this.startTest();
+
+          const targetWord = this.words[this.currentWordIndex];
+          const isExactMatch = this.currentInput === targetWord;
+
+          this.totalKeystrokes++;
+          this.recordKeyAttempt(' ', !isExactMatch);
+
+          // Tally characters for completed word
+          for (let i = 0; i < Math.max(targetWord.length, this.currentInput.length); i++) {
+            if (i < targetWord.length && i < this.currentInput.length && this.currentInput[i] === targetWord[i]) {
+              this.correctChars++;
+            } else {
+              this.incorrectChars++;
+            }
+          }
+          // Count space itself as correct separator if word matched
+          if (isExactMatch) this.correctChars++;
+
+          // Mark word border if imperfect
+          const wordEl = this.dom.wordsContainer.children[this.currentWordIndex];
+          if (wordEl && !isExactMatch) {
+            wordEl.classList.add('word-error');
+          }
+
+          this.wordHistory.push(this.currentInput);
+          this.currentWordIndex++;
+          this.currentInput = '';
+          this.dom.hiddenInput.value = '';
+
+          this.sound.playKey('space');
+          this.keyboard.flashKey(' ', true);
+
+          // Update custom complete counter if applicable
+          if (this.difficulty === 'custom' && this.customBehavior === 'complete') {
+            this.dom.liveTimer.textContent = `${this.currentWordIndex}/${this.words.length}`;
+            if (this.currentWordIndex >= this.words.length) {
+              this.finishTest();
+              return;
+            }
+          }
+
+          // Append more words smoothly if nearing end of buffer
+          if (this.words.length - this.currentWordIndex < 25) {
+            this.appendMoreWords(45);
+          }
+
+          this.handleLineScroll();
+          this.updateCaretPosition();
+          this.updateNextExpectedKey();
+          return;
+        }
+
+        // Standard printable single character
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          if (this.status === 'idle') this.startTest();
+
+          const targetWord = this.words[this.currentWordIndex];
+          // Cap maximum overflow characters per word to keep layout clean
+          if (this.currentInput.length >= targetWord.length + 12) return;
+
+          const charIndex = this.currentInput.length;
+          const expectedChar = charIndex < targetWord.length ? targetWord[charIndex] : null;
+          const isCorrect = expectedChar !== null && e.key === expectedChar;
+
+          this.currentInput += e.key;
+          this.dom.hiddenInput.value = this.currentInput;
+          this.totalKeystrokes++;
+
+          if (expectedChar !== null) {
+            this.recordKeyAttempt(expectedChar, !isCorrect);
+          } else {
+            // Extra overflow character counts as error on last char of word
+            this.recordKeyAttempt(targetWord[targetWord.length - 1], true);
+          }
+
+          this.sound.playKey(isCorrect ? 'normal' : 'error');
+          this.keyboard.flashKey(e.key, isCorrect);
+
+          this.renderActiveWordState();
+          this.updateCaretPosition();
+          this.updateNextExpectedKey();
+
+          // In custom complete-text mode, finish immediately when last character of final word is typed accurately
+          if (
+            this.difficulty === 'custom' &&
+            this.customBehavior === 'complete' &&
+            this.currentWordIndex === this.words.length - 1 &&
+            this.currentInput === targetWord
+          ) {
+            this.correctChars += targetWord.length;
+            this.finishTest();
+          }
+        }
+      }
+
+      renderActiveWordState() {
+        const wordEl = this.dom.wordsContainer.children[this.currentWordIndex];
+        const targetWord = this.words[this.currentWordIndex];
+        if (!wordEl || !targetWord) return;
+
+        // Rebuild letters inside current word cleanly (handles extra overflow chars)
+        wordEl.innerHTML = '';
+        const maxLen = Math.max(targetWord.length, this.currentInput.length);
+
+        for (let i = 0; i < maxLen; i++) {
+          const span = document.createElement('span');
+          if (i < targetWord.length) {
+            span.textContent = targetWord[i];
+            if (i < this.currentInput.length) {
+              span.className = this.currentInput[i] === targetWord[i]
+                ? 'letter correct'
+                : 'letter incorrect';
+            } else {
+              span.className = 'letter';
+            }
+          } else {
+            // Extra overflow character typed beyond word length
+            span.textContent = this.currentInput[i];
+            span.className = 'letter extra';
+          }
+          wordEl.appendChild(span);
+        }
+      }
+
+      handleLineScroll() {
+        const activeWordEl = this.dom.wordsContainer.children[this.currentWordIndex];
+        if (!activeWordEl) return;
+
+        const lineHeight = 42;
+        const wordTop = activeWordEl.offsetTop;
+        const currentLine = Math.round(wordTop / lineHeight);
+
+        // Keep active line on row 1 (second visible line) once user passes line 1
+        if (currentLine >= 2) {
+          this.lineOffset = (currentLine - 1) * lineHeight;
+          this.dom.wordsContainer.style.transform = `translateY(-${this.lineOffset}px)`;
+        }
+      }
+
+      updateCaretPosition() {
+        const activeWordEl = this.dom.wordsContainer.children[this.currentWordIndex];
+        if (!activeWordEl) return;
+
+        const letters = activeWordEl.children;
+        let targetLeft = 0;
+        let targetTop = 0;
+
+        if (this.currentInput.length < letters.length) {
+          const currentLetterEl = letters[this.currentInput.length];
+          targetLeft = currentLetterEl.offsetLeft;
+          targetTop = currentLetterEl.offsetTop;
+        } else if (letters.length > 0) {
+          const lastLetterEl = letters[letters.length - 1];
+          targetLeft = lastLetterEl.offsetLeft + lastLetterEl.offsetWidth;
+          targetTop = lastLetterEl.offsetTop;
+        } else {
+          targetLeft = activeWordEl.offsetLeft;
+          targetTop = activeWordEl.offsetTop;
+        }
+
+        const adjustedY = targetTop - this.lineOffset + 7;
+        this.dom.caret.style.transform = `translate(${targetLeft}px, ${adjustedY}px)`;
+      }
+
+      updateNextExpectedKey() {
+        const targetWord = this.words[this.currentWordIndex] || '';
+        if (this.currentInput.length < targetWord.length) {
+          this.keyboard.highlightExpected(targetWord[this.currentInput.length]);
+        } else {
+          this.keyboard.highlightExpected(' ');
+        }
+      }
+
+      focusInput() {
+        this.dom.hiddenInput.focus({ preventScroll: true });
+        this.dom.focusOverlay.classList.add('hidden');
+      }
+
+      escapeHtml(str) {
+        return str.replace(/[&<>"']/g, (m) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[m]));
+      }
+
+      // -----------------------------------------------------------------------
+      // Event Listeners
+      // -----------------------------------------------------------------------
+      bindEvents() {
+        // Global keydown listener for seamless typing
+        document.addEventListener('keydown', (e) => this.handleKeyDown(e));
+
+        // Focus management on typing box
+        this.dom.typingBox.addEventListener('click', () => this.focusInput());
+        this.dom.focusOverlay.addEventListener('click', () => this.focusInput());
+
+        this.dom.hiddenInput.addEventListener('blur', () => {
+          if (this.status === 'running' && this.dom.customDrawer.classList.contains('hidden')) {
+            this.dom.focusOverlay.classList.remove('hidden');
+          }
+        });
+
+        this.dom.hiddenInput.addEventListener('focus', () => {
+          this.dom.focusOverlay.classList.add('hidden');
+        });
+
+        // Recalculate caret position on window resize
+        window.addEventListener('resize', () => {
+          if (this.status !== 'finished') {
+            this.handleLineScroll();
+            this.updateCaretPosition();
+          }
+        });
+
+        // Difficulty buttons
+        document.querySelectorAll('.diff-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const diff = btn.dataset.diff;
+            if (diff === 'custom') {
+              this.dom.customDrawer.classList.remove('hidden');
+              this.dom.customTextarea.focus();
+              return;
+            }
+
+            this.dom.customDrawer.classList.add('hidden');
+            this.difficulty = diff;
+            this.dom.timeGroup.classList.remove('opacity-40', 'pointer-events-none');
+            this.updateModeButtonsUI();
+            this.resetTest();
+          });
+        });
+
+        // Time duration buttons
+        document.querySelectorAll('.time-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.duration = parseInt(btn.dataset.time, 10);
+            this.updateModeButtonsUI();
+            this.resetTest();
+          });
+        });
+
+        // Custom Text Drawer actions
+        document.getElementById('custom-cancel-btn').addEventListener('click', () => {
+          this.dom.customDrawer.classList.add('hidden');
+          this.dom.customErrorMsg.classList.add('hidden');
+          this.focusInput();
+        });
+
+        document.getElementById('custom-apply-btn').addEventListener('click', () => {
+          const text = this.dom.customTextarea.value.trim();
+          const wordCount = text ? text.split(/\s+/).length : 0;
+          if (wordCount < 2) {
+            this.dom.customErrorMsg.classList.remove('hidden');
+            return;
+          }
+          this.dom.customErrorMsg.classList.add('hidden');
+          this.customText = text;
+          const selectedBehavior = document.querySelector('input[name="custom-behavior"]:checked');
+          this.customBehavior = selectedBehavior ? selectedBehavior.value : 'complete';
+
+          this.difficulty = 'custom';
+          this.dom.customDrawer.classList.add('hidden');
+
+          // Dim time selector if user chose "complete entire text"
+          if (this.customBehavior === 'complete') {
+            this.dom.timeGroup.classList.add('opacity-40', 'pointer-events-none');
+          } else {
+            this.dom.timeGroup.classList.remove('opacity-40', 'pointer-events-none');
+          }
+
+          this.updateModeButtonsUI();
+          this.resetTest();
+        });
+
+        // Restart buttons
+        document.getElementById('restart-btn').addEventListener('click', () => this.resetTest());
+        document.getElementById('res-restart-btn').addEventListener('click', () => this.resetTest());
+
+        // Header utility toggles
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+          this.toggleTheme();
+          if (this.status !== 'finished') this.focusInput();
+        });
+
+        document.getElementById('sound-toggle').addEventListener('click', () => {
+          const isOn = this.sound.toggle();
+          document.getElementById('icon-sound-on').classList.toggle('hidden', !isOn);
+          document.getElementById('icon-sound-off').classList.toggle('hidden', isOn);
+          if (isOn) this.sound.playKey('normal');
+          if (this.status !== 'finished') this.focusInput();
+        });
+
+        document.getElementById('kb-toggle').addEventListener('click', () => {
+          this.showKeyboard = !this.showKeyboard;
+          this.dom.kbWrapper.classList.toggle('hidden', !this.showKeyboard);
+          if (this.status !== 'finished') this.focusInput();
+        });
+      }
+
+      updateModeButtonsUI() {
+        const activeClasses = ['bg-amber-500', 'dark:bg-amber-400', 'text-stone-950', 'font-semibold', 'shadow-sm'];
+        const inactiveClasses = ['text-stone-600', 'dark:text-stone-400', 'hover:text-stone-900', 'dark:hover:text-stone-200'];
+
+        document.querySelectorAll('.diff-btn').forEach(btn => {
+          const isMatch = btn.dataset.diff === this.difficulty;
+          btn.classList.remove(...activeClasses, ...inactiveClasses);
+          btn.classList.add(...(isMatch ? activeClasses : inactiveClasses));
+        });
+
+        document.querySelectorAll('.time-btn').forEach(btn => {
+          const isMatch = parseInt(btn.dataset.time, 10) === this.duration;
+          btn.classList.remove(...activeClasses, ...inactiveClasses);
+          btn.classList.add(...(isMatch ? activeClasses : inactiveClasses));
+        });
+      }
+    }
+
+    // Boot application on DOM ready
+    window.addEventListener('DOMContentLoaded', () => {
+      window.typingApp = new TypingMasterApp();
+    });
+  </script>
+</body>
+</html>
